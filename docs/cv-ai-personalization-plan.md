@@ -11,6 +11,16 @@ Turn this repository into the **public starter/template** for a CV pipeline that
 
 This repo should stay focused on **tooling, example content, and docs**. Real personal data belongs in a private fork or private companion repo.
 
+## Locked product decisions
+
+The following decisions are part of the intended product contract for this repo:
+
+1. **Page policy:** the CV must render to **exactly 2 pages by default**. Support for more than 2 pages is future work and must require an explicit opt-in setting.
+2. **Publishing policy:** personalized outputs are **artifacts only** and are **not published as releases**.
+3. **AI provider policy:** the default provider is the **GitHub Copilot agent**. The user must be able to choose the model in Copilot. Other providers are future work.
+4. **Personalization workflow policy:** personalization is **branch-based**. AI-modified markdown files are committed in the personalization branch, and HTML/PDF outputs are generated from those committed files.
+5. **Retention policy:** by default there is **no dedicated long-term storage** of prompt/response payloads beyond normal git history and standard CI logs/artifacts. This can be revisited later if product needs change.
+
 ## Repository positioning
 
 `bsakel/cv-manager-template` is not the personal CV source-of-truth repo. It should be positioned as:
@@ -31,7 +41,8 @@ That means future work here should optimize for:
 ```text
 markdown content
   -> normalized CV model
-  -> optional AI personalization
+  -> optional AI personalization via GitHub Copilot
+  -> committed personalized markdown in branch-based flow
   -> validated personalized/base model
   -> HTML render
   -> PDF build + validation + release/artifacts
@@ -123,6 +134,22 @@ The model must not invent or alter:
 - Fail closed: if validation fails, use the base model instead.
 - Emit a diff artifact so changes are reviewable.
 
+### Provider and model policy
+
+- Initial implementation uses the **GitHub Copilot agent** as the only supported personalization provider.
+- Users must be able to select the model from Copilot when running personalization.
+- Alternative hosted providers are out of scope for the first implementation and should be treated as future work.
+
+### Branch-based personalization workflow
+
+Personalization should be modeled as a source-controlled content flow:
+
+1. Create a personalization branch from the current default markdown content.
+2. Run personalization against markdown-derived content, not against generated HTML.
+3. Review and commit the AI-modified markdown files in that branch.
+4. Generate HTML/PDF from the committed branch state.
+5. Publish generated HTML/PDF as branch artifacts only; do not create releases from personalization runs.
+
 ## HTML render and PDF workflow compatibility
 
 The HTML renderer should remain deterministic and should continue to produce a canonical `cv.html`-style output.
@@ -151,7 +178,8 @@ Future implementation should preserve the existing workflow behavior expected fr
 - HTML remains the direct input to PDF generation.
 - Print CSS and `@page` behavior stay stable.
 - PDF validation still checks text layer and A4 sizing.
-- The default/canonical CV still targets the existing page-budget expectations.
+- The default/canonical CV must render to exactly 2 pages.
+- Any future mode that allows more than 2 pages must require an explicit opt-in setting and remain non-default.
 - Metadata embedding remains part of the PDF build path.
 
 ### Workflow split
@@ -164,11 +192,14 @@ Recommended GitHub Actions shape:
    - fails if generated output is stale or invalid
 2. `build-cv-pdf.yml`
    - preserves the established HTML -> PDF path for the default CV
-   - performs validation and publishing/artifact steps
+   - enforces the exact 2-page default policy
+   - performs validation and publishing/artifact steps for the canonical default CV
 3. `build-cv-personalized.yml`
    - manual `workflow_dispatch`
    - runs AI personalization before HTML render
-   - produces personalized artifacts without changing the canonical default output
+   - expects personalization changes to exist as committed markdown in a personalization branch
+   - produces personalized artifacts only, with no release publishing
+   - does not change the canonical default output
 
 ## Quality and privacy guardrails
 
@@ -177,7 +208,8 @@ Recommended GitHub Actions shape:
 - Schema validation before render.
 - Required-section checks before PDF generation.
 - Deterministic HTML generation from the same input model.
-- Page-budget validation for the default CV.
+- Exact 2-page validation for the default CV.
+- Any future overflow mode must be explicit and separately validated.
 - Snapshot or structured regression checks for critical headings and facts.
 - Explicit fallback behavior for invalid AI output.
 
@@ -186,9 +218,10 @@ Recommended GitHub Actions shape:
 - Keep all committed sample content fictional.
 - Centralize placeholders so adopters can replace them in one place.
 - Never commit real API keys, prompt payload secrets, or user-specific personal data.
-- Send only the minimum required content to AI providers.
+- Send only the minimum required content to GitHub Copilot for personalization.
 - Prefer sanitized logs and metadata-only logging in CI.
-- Document provider retention expectations before enabling hosted AI backends.
+- Do not add dedicated long-term prompt/response storage beyond normal git history and standard CI logs/artifacts.
+- Revisit retention only if later product requirements justify it.
 
 ## Template-repo positioning and safe adopter customization
 
@@ -201,7 +234,8 @@ Adopters should customize in a way that keeps the public template reusable:
 1. Copy `content/example/` into `content/my-profile/`.
 2. Replace identity placeholders in `profiles/default.yml`.
 3. Update section markdown files with real content in the private layer only.
-4. Keep public sample content intact for future template users.
+4. Run personalization in a private personalization branch, not on the public sample content.
+5. Keep public sample content intact for future template users.
 
 ### Placeholder policy
 
@@ -225,13 +259,15 @@ Recommended adopter guidance:
 - Maintain real data in a private fork or separate private repo.
 - Sync tooling improvements from the template into the private repo, not the other way around for personal content.
 - Treat `content/my-profile/` and similar personal layers as non-public by default.
+- Commit AI-personalized markdown only in private personalization branches owned by the adopter.
+- Treat generated personalized HTML/PDF as review artifacts, not release assets.
 
 ### Docs that should exist in the template
 
 - `README.md` with a short start path
 - `docs/quickstart.md` for first-time setup
 - `docs/customization.md` for placeholder replacement and private-content flow
-- `docs/ai-personalization.md` for prompt, provider, and review rules
+- `docs/ai-personalization.md` for Copilot model selection, branch workflow, artifact-only output, and review rules
 
 ## Phased rollout
 
@@ -286,18 +322,23 @@ Recommended adopter guidance:
 
 - Canonical HTML is built automatically.
 - PDF generation still runs from HTML.
-- Page, text-layer, and metadata checks are enforced on the default output.
+- Exact 2-page, text-layer, and metadata checks are enforced on the default output.
 
 ### Phase 4 — AI personalization
 
 **Scope**
 
 - Add manual personalization workflow.
+- Use the GitHub Copilot agent as the default personalization provider.
+- Commit AI-edited markdown files in personalization branches.
 - Enforce strict contracts and fallback behavior.
 
 **Definition of done**
 
 - Personalized runs operate on the normalized model before render.
+- Users can choose the model in Copilot when running personalization.
+- Personalized HTML/PDF are generated from committed markdown changes in the personalization branch.
+- Personalized outputs are artifacts only and are never published as releases.
 - Invalid AI output cannot silently ship.
 - Base/default output remains unaffected.
 
